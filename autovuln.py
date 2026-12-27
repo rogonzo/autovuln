@@ -23,11 +23,35 @@ def parse_args():
     p.add_argument("-o", "--output", default="output/report.json", help="JSON report path")
     return p.parse_args()
 
-
 def run_netrecon(target: str, ports: str, out: Path) -> dict:
     """Run netrecon and return its parsed JSON output."""
-    # TODO: call netrecon.py, read out/results.json
-    raise NotImplementedError("netrecon integration - issue #1")
+    netrecon_path = Path.home() / "netrecon" / "netrecon.py"
+    if not netrecon_path.exists():
+        raise FileNotFoundError(
+            f"netrecon.py not found at {netrecon_path} — clone rogonzo/netrecon first"
+        )
+
+    scan_out = out.parent / "netrecon.json"
+    cmd = [
+        sys.executable,
+        str(netrecon_path),
+        target,
+        "-p", ports,
+        "-o", str(scan_out),
+    ]
+    print(f"[*] Running netrecon: {' '.join(cmd)}")
+    result = subprocess.run(cmd, capture_output=True, text=True)
+
+    if result.returncode != 0:
+        raise RuntimeError(f"netrecon failed:\n{result.stderr}")
+
+    if result.stdout.strip():
+        print(result.stdout.strip())
+
+    if not scan_out.exists():
+        raise FileNotFoundError(f"netrecon did not write {scan_out}")
+
+    return json.loads(scan_out.read_text())
 
 
 def run_nuclei(target: str, ports: list[int]) -> list[dict]:
@@ -48,12 +72,18 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"[*] Target: {args.target}  Ports: {args.ports}")
-    print("[!] v0.1 skeleton - pipeline stages not implemented yet")
-    print("[!] See issues #1-#4 on the autovuln Project board")
 
-    report = {"target": args.target, "status": "skeleton"}
+    netrecon_result = run_netrecon(args.target, args.ports, out)
+    open_ports = netrecon_result.get("open_ports", [])
+    print(f"[*] netrecon found {len(open_ports)} open port(s)")
+
+    report = {
+        "target": args.target,
+        "resolved": netrecon_result.get("resolved"),
+        "open_ports": open_ports,
+    }
     out.write_text(json.dumps(report, indent=2))
-    print(f"[*] Wrote placeholder report: {out}")
+    print(f"[*] Wrote report: {out}")
     return 0
 
 
