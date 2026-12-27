@@ -53,11 +53,40 @@ def run_netrecon(target: str, ports: str, out: Path) -> dict:
 
     return json.loads(scan_out.read_text())
 
-
 def run_nuclei(target: str, ports: list[int]) -> list[dict]:
-    """Run nuclei against discovered ports and return parsed findings."""
-    # TODO: run nuclei, parse JSONL output
-    raise NotImplementedError("nuclei wrapper - issue #2")
+    """Run nuclei against discovered web ports and return parsed findings."""
+    if not ports:
+        print("[*] No open ports — skipping nuclei")
+        return []
+
+    if subprocess.run(["which", "nuclei"], capture_output=True).returncode != 0:
+        raise FileNotFoundError("nuclei not found in PATH")
+
+    web_ports = [p for p in ports if p in (80, 443, 8000, 8080, 8443, 8888)]
+    if not web_ports:
+        print("[*] No web ports among open ports — skipping nuclei")
+        return []
+
+    findings: list[dict] = []
+    for port in web_ports:
+        scheme = "https" if port in (443, 8443) else "http"
+        url = f"{scheme}://{target}:{port}"
+        cmd = [
+    "nuclei", "-u", url,
+    "-jsonl", "-silent", "-no-color", "-duc",
+    "-ni",
+    "-tags", "tech,misconfig,exposure",
+    "-rl", "10", "-c", "5",
+    "-timeout", "10",
+]
+        print(f"[*] Running nuclei: {' '.join(cmd)}")
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        for line in result.stdout.strip().splitlines():
+            try:
+                findings.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    return findings
 
 
 def build_report(ports: dict, findings: list[dict]) -> dict:
@@ -77,10 +106,15 @@ def main() -> int:
     open_ports = netrecon_result.get("open_ports", [])
     print(f"[*] netrecon found {len(open_ports)} open port(s)")
 
+    port_numbers = [p["port"] for p in open_ports]
+    findings = run_nuclei(args.target, port_numbers)
+    print(f"[*] nuclei returned {len(findings)} finding(s)")
+
     report = {
         "target": args.target,
         "resolved": netrecon_result.get("resolved"),
         "open_ports": open_ports,
+        "findings": findings,
     }
     out.write_text(json.dumps(report, indent=2))
     print(f"[*] Wrote report: {out}")
