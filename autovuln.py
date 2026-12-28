@@ -82,10 +82,31 @@ def run_nuclei(target: str, ports: list[int]) -> list[dict]:
     return findings
 
 
-def build_report(ports: dict, findings: list[dict]) -> dict:
-    """Group findings by severity into a report dict."""
-    # TODO: severity summary - issue #3
-    raise NotImplementedError("report parser - issue #3")
+def build_report(open_ports: list[dict], findings: list[dict]) -> dict:
+    """Group findings by severity into a structured summary."""
+    severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    by_severity: dict[str, list[dict]] = {k: [] for k in severity_counts}
+
+    for f in findings:
+        sev = (f.get("info", {}).get("severity") or "unknown").lower()
+        if sev in severity_counts:
+            severity_counts[sev] += 1
+            by_severity[sev].append({
+                "template-id": f.get("template-id"),
+                "name": f.get("info", {}).get("name"),
+                "matched-at": f.get("matched-at"),
+                "host": f.get("host"),
+                "port": f.get("port"),
+            })
+        else:
+            severity_counts["info"] += 1
+
+    return {
+        "open_ports": open_ports,
+        "findings_total": len(findings),
+        "severity_counts": severity_counts,
+        "by_severity": by_severity,
+    }
 
 
 def main() -> int:
@@ -103,13 +124,17 @@ def main() -> int:
     findings = run_nuclei(args.target, port_numbers)
     print(f"[*] nuclei returned {len(findings)} finding(s)")
 
+    parsed = build_report(open_ports, findings)
     report = {
         "target": args.target,
         "resolved": netrecon_result.get("resolved"),
-        "open_ports": open_ports,
-        "findings": findings,
+        **parsed,
     }
     out.write_text(json.dumps(report, indent=2))
+
+    print(f"[*] Severity summary:")
+    for sev, count in parsed["severity_counts"].items():
+        print(f"    {sev}: {count}")
     print(f"[*] Wrote report: {out}")
     return 0
 
