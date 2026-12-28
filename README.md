@@ -8,14 +8,62 @@ Running recon and a template scanner separately means manual copy-paste
 between tools and no machine-readable output. autovuln chains them and
 produces a report a reviewer can read.
 
-## Status
-v0.1 skeleton — pipeline stages tracked on the [Project board](https://github.com/rogonzo/autovuln/projects).
+## Pipeline
+1. **netrecon** — host/port discovery with structured JSON output
+2. **nuclei** — template-based vulnerability scan against discovered web ports
+3. **report** — severity-grouped JSON + human-readable console summary
 
-## Scope / authorized use
-**Only run against systems you own or have written permission to test.**
-Intended for home labs and explicitly authorized engagements.
+## Requirements
+- Python 3.10+
+- `netrecon` cloned at `~/netrecon`
+- `nuclei` in PATH (binary release)
+- nuclei templates (`nuclei -update-templates` once)
 
 ## Usage
 ```bash
-python3 autovuln.py <target> -p 1-1024 -o output/report.json
+python3 autovuln.py <target> -p <ports> -o <report.json>
 ```
+Example:
+
+```bash
+python3 autovuln.py 127.0.0.1 -p 80
+```
+
+Sample output
+```
+[*] Target: 127.0.0.1  Ports: 80
+[*] Running netrecon: /usr/bin/python3 /home/kali/netrecon/netrecon.py 127.0.0.1 -p 80 -o output/netrecon.json
+[*] Target 127.0.0.1 (127.0.0.1)  ports=1  workers=100
+[+] 80/tcp open  HTTP/1.0 200 OK
+[*] 1 open port(s). Report: output/netrecon.json
+[*] netrecon found 1 open port(s)
+[*] Running nuclei: nuclei -u http://127.0.0.1:80 -jsonl -silent -no-color -duc -ni -t http/technologies/tech-detect.yaml -rl 10 -c 5 -timeout 10
+[*] nuclei returned 2 finding(s)
+
+============================================================
+  autovuln report — 127.0.0.1
+============================================================
+
+Open ports (1):
+  80/tcp  HTTP/1.0 200 OK
+
+Findings (2 total):
+  INFO: 2
+
+============================================================
+[*] Wrote report: output/report.json
+```
+
+## Template selection
+
+Nuclei is restricted to an explicit fast template set (http/technologies/tech-detect.yaml)
+rather than the full library — loading 12,000+ templates against a small target
+is slow and noisy. -duc disables update checks, -ni disables interactsh/OAST
+(which can hang when outbound OAST traffic is blocked).
+
+## Scope / authorized use
+Only run against systems you own or have written permission to test.
+Intended for home labs and explicitly authorized engagements.
+
+## Status
+v0.1 — pipeline stages tracked on the Project board.
