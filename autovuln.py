@@ -81,7 +81,6 @@ def run_nuclei(target: str, ports: list[int]) -> list[dict]:
                 continue
     return findings
 
-
 def build_report(open_ports: list[dict], findings: list[dict]) -> dict:
     """Group findings by severity into a structured summary."""
     severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
@@ -108,6 +107,40 @@ def build_report(open_ports: list[dict], findings: list[dict]) -> dict:
         "by_severity": by_severity,
     }
 
+def print_report(parsed: dict, target: str) -> None:
+    """Print a human-readable summary report to the console."""
+    print()
+    print("=" * 60)
+    print(f"  autovuln report — {target}")
+    print("=" * 60)
+
+    ports = parsed.get("open_ports", [])
+    print(f"\nOpen ports ({len(ports)}):")
+    if ports:
+        for p in ports:
+            banner = f"  {p.get('banner')}" if p.get("banner") else ""
+            print(f"  {p['port']}/tcp{banner}")
+    else:
+        print("  (none)")
+
+    counts = parsed.get("severity_counts", {})
+    total = parsed.get("findings_total", 0)
+    print(f"\nFindings ({total} total):")
+    for sev in ("critical", "high", "medium", "low", "info"):
+        n = counts.get(sev, 0)
+        if n:
+            print(f"  {sev.upper()}: {n}")
+
+    by_sev = parsed.get("by_severity", {})
+    for sev in ("critical", "high", "medium", "low"):
+        items = by_sev.get(sev, [])
+        if items:
+            print(f"\n  {sev.upper()} findings:")
+            for item in items:
+                print(f"    - {item.get('template-id')}: {item.get('matched-at')}")
+
+    print("\n" + "=" * 60)
+
 
 def main() -> int:
     args = parse_args()
@@ -132,9 +165,7 @@ def main() -> int:
     }
     out.write_text(json.dumps(report, indent=2))
 
-    print(f"[*] Severity summary:")
-    for sev, count in parsed["severity_counts"].items():
-        print(f"    {sev}: {count}")
+    print_report(parsed, args.target)
     print(f"[*] Wrote report: {out}")
     return 0
 
