@@ -53,7 +53,32 @@ Findings (2 total):
 ============================================================
 [*] Wrote report: output/report.json
 ```
+### Sample output — real vulnerability finding (DVWA)
 
+Against a deliberately vulnerable target (`vulnerables/web-dvwa` container):
+
+```
+[] netrecon found 1 open port(s)
+[] Running nuclei: nuclei -u http://127.0.0.1:8080 -jsonl -silent -no-color -duc -ni -t http/cves/2024/ -t http/misconfiguration/ -s critical,high -ss host-spray -rl 10 -c 5 -timeout 10
+[*] nuclei returned 1 finding(s)
+
+============================================================
+autovuln report — 127.0.0.1
+============================================================
+
+Open ports (1):
+8080/tcp
+
+Findings (1 total):
+HIGH: 1
+
+HIGH findings:
+
+dvwa-setup: http://127.0.0.1:8080/setup.php
+
+============================================================
+[*] Wrote report: output/report.json
+```
 ## Template selection
 
 Nuclei is restricted to an explicit fast template set (http/technologies/tech-detect.yaml)
