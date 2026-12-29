@@ -71,7 +71,16 @@ def run_nuclei(target: str, ports: list[int]) -> list[dict]:
     for port in web_ports:
         scheme = "https" if port in (443, 8443) else "http"
         url = f"{scheme}://{target}:{port}"
-        cmd = ["nuclei", "-u", url, "-jsonl", "-silent", "-no-color", "-duc", "-ni", "-t", "http/technologies/tech-detect.yaml", "-rl", "10", "-c", "5", "-timeout", "10"]
+        cmd = [
+            "nuclei", "-u", url,
+            "-jsonl", "-silent", "-no-color", "-duc", "-ni",
+            "-t", "http/cves/2024/",
+            "-t", "http/misconfiguration/",
+            "-s", "critical,high",
+            "-ss", "host-spray",
+            "-rl", "10", "-c", "5",
+            "-timeout", "10",
+        ]
         print(f"[*] Running nuclei: {' '.join(cmd)}")
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         for line in result.stdout.strip().splitlines():
