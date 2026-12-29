@@ -30,6 +30,7 @@ python3 autovuln.py 127.0.0.1 -p 80
 ```
 
 Sample output
+
 ```
 [*] Target: 127.0.0.1  Ports: 80
 [*] Running netrecon: /usr/bin/python3 /home/kali/netrecon/netrecon.py 127.0.0.1 -p 80 -o output/netrecon.json
