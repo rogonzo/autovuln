@@ -21,6 +21,8 @@ def parse_args():
     p.add_argument("target", help="Hostname or IP (authorized scope only)")
     p.add_argument("-p", "--ports", default="1-1024", help="Port range for netrecon")
     p.add_argument("-o", "--output", default="output/report.json", help="JSON report path")
+    p.add_argument("--profile", choices=["fast", "standard", "deep"], default="standard",
+                   help="Scan profile: fast / standard / deep")
     return p.parse_args()
 
 def run_netrecon(target: str, ports: str, out: Path) -> dict:
@@ -53,7 +55,7 @@ def run_netrecon(target: str, ports: str, out: Path) -> dict:
 
     return json.loads(scan_out.read_text())
 
-def run_nuclei(target: str, ports: list[int]) -> list[dict]:
+def run_nuclei(target: str, ports: list[int], profile: str = "standard") -> list[dict]:
     """Run nuclei against discovered web ports and return parsed findings."""
     if not ports:
         print("[*] No open ports — skipping nuclei")
@@ -71,17 +73,32 @@ def run_nuclei(target: str, ports: list[int]) -> list[dict]:
     for port in web_ports:
         scheme = "https" if port in (443, 8443) else "http"
         url = f"{scheme}://{target}:{port}"
-        cmd = [
-            "nuclei", "-u", url,
-            "-jsonl", "-silent", "-no-color", "-duc", "-ni",
-            "-t", "http/cves/2024/",
-            "-t", "http/misconfiguration/",
-            "-s", "critical,high",
-            "-ss", "host-spray",
-            "-rl", "10", "-c", "5",
-            "-timeout", "10",
-        ]
-        print(f"[*] Running nuclei: {' '.join(cmd)}")
+        owasp_dir = Path.home() / "owasp-templates"
+        base = ["nuclei", "-u", url, "-jsonl", "-silent", "-no-color", "-duc", "-ni", "-ss", "host-spray"]
+
+        if profile == "fast":
+            cmd = base + [
+                "-t", "http/technologies/tech-detect.yaml",
+                "-t", "http/misconfiguration/",
+                "-s", "critical,high",
+                "-rl", "10", "-c", "5", "-timeout", "10",
+            ]
+        elif profile == "deep":
+            cmd = base + [
+                "-t", str(owasp_dir),
+                "-s", "critical,high,medium",
+                "-rl", "5", "-c", "3", "-timeout", "10",
+            ]
+        else:  # standard
+            cmd = base + [
+                "-t", "http/cves/2024/",
+                "-t", "http/misconfiguration/",
+                "-t", str(owasp_dir),
+                "-s", "critical,high,medium",
+                "-rl", "10", "-c", "5", "-timeout", "10",
+            ]
+
+        print(f"[*] Running nuclei ({profile}): {' '.join(cmd)}")
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         for line in result.stdout.strip().splitlines():
             try:
@@ -89,7 +106,6 @@ def run_nuclei(target: str, ports: list[int]) -> list[dict]:
             except json.JSONDecodeError:
                 continue
     return findings
-
 def build_report(open_ports: list[dict], findings: list[dict]) -> dict:
     """Group findings by severity into a structured summary."""
     severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
@@ -163,7 +179,7 @@ def main() -> int:
     print(f"[*] netrecon found {len(open_ports)} open port(s)")
 
     port_numbers = [p["port"] for p in open_ports]
-    findings = run_nuclei(args.target, port_numbers)
+    findings = run_nuclei(args.target, port_numbers, args.profile)
     print(f"[*] nuclei returned {len(findings)} finding(s)")
 
     parsed = build_report(open_ports, findings)
