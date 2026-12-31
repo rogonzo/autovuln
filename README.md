@@ -80,6 +80,18 @@ dvwa-setup: http://127.0.0.1:8080/setup.php
 ============================================================
 [*] Wrote report: output/report.json
 ```
+## Scan profiles
+
+| Profile | Templates | Severity | Typical time |
+|---------|-----------|----------|--------------|
+| `fast` | tech-detect + misconfiguration | critical, high | ~30–60s |
+| `standard` | cves/2024 + misconfiguration + OWASP Top 10 2025 templates | critical, high | ~160s |
+| `deep` | OWASP templates only, slower rate | critical, high, medium | 5+ min |
+
+Example:
+```bash
+python3 autovuln.py 127.0.0.1 -p 8080 --profile standard
+```
 ## Template selection
 
 Nuclei is restricted to an explicit fast template set (http/technologies/tech-detect.yaml)
