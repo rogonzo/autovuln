@@ -89,17 +89,18 @@ def run_nuclei(target: str, ports: list[int], profile: str = "standard") -> list
                 "-s", "critical,high,medium",
                 "-rl", "5", "-c", "3", "-timeout", "10",
             ]
+
         else:  # standard
             cmd = base + [
                 "-t", "http/cves/2024/",
                 "-t", "http/misconfiguration/",
                 "-t", str(owasp_dir),
-                "-s", "critical,high,medium",
+                "-s", "critical,high",
                 "-rl", "10", "-c", "5", "-timeout", "10",
             ]
 
         print(f"[*] Running nuclei ({profile}): {' '.join(cmd)}")
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=420)
         for line in result.stdout.strip().splitlines():
             try:
                 findings.append(json.loads(line))
@@ -108,10 +109,18 @@ def run_nuclei(target: str, ports: list[int], profile: str = "standard") -> list
     return findings
 def build_report(open_ports: list[dict], findings: list[dict]) -> dict:
     """Group findings by severity into a structured summary."""
+    seen = set()
+    unique_findings = []
+    for f in findings:
+        key = (f.get("template-id"), f.get("matched-at"))
+        if key not in seen:
+            seen.add(key)
+            unique_findings.append(f)
+
     severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
     by_severity: dict[str, list[dict]] = {k: [] for k in severity_counts}
 
-    for f in findings:
+    for f in unique_findings:
         sev = (f.get("info", {}).get("severity") or "unknown").lower()
         if sev in severity_counts:
             severity_counts[sev] += 1
