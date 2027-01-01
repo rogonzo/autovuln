@@ -23,6 +23,8 @@ def parse_args():
     p.add_argument("-o", "--output", default="output/report.json", help="JSON report path")
     p.add_argument("--profile", choices=["fast", "standard", "deep"], default="standard",
                    help="Scan profile: fast / standard / deep")
+    p.add_argument("--auth-config", default=None,
+                   help="Path to nuclei Secret File (YAML) for authenticated scans")
     return p.parse_args()
 
 def run_netrecon(target: str, ports: str, out: Path) -> dict:
@@ -55,7 +57,7 @@ def run_netrecon(target: str, ports: str, out: Path) -> dict:
 
     return json.loads(scan_out.read_text())
 
-def run_nuclei(target: str, ports: list[int], profile: str = "standard") -> list[dict]:
+def run_nuclei(target: str, ports: list[int], profile: str = "standard", auth_config: str = None) -> list[dict]:
     """Run nuclei against discovered web ports and return parsed findings."""
     if not ports:
         print("[*] No open ports — skipping nuclei")
@@ -75,6 +77,9 @@ def run_nuclei(target: str, ports: list[int], profile: str = "standard") -> list
         url = f"{scheme}://{target}:{port}"
         owasp_dir = Path.home() / "owasp-templates"
         base = ["nuclei", "-u", url, "-jsonl", "-silent", "-no-color", "-duc", "-ni", "-ss", "host-spray"]
+
+        if auth_config:
+            base.extend(["-sf", auth_config])
 
         if profile == "fast":
             cmd = base + [
@@ -188,7 +193,7 @@ def main() -> int:
     print(f"[*] netrecon found {len(open_ports)} open port(s)")
 
     port_numbers = [p["port"] for p in open_ports]
-    findings = run_nuclei(args.target, port_numbers, args.profile)
+    findings = run_nuclei(args.target, port_numbers, args.profile, args.auth_config)
     print(f"[*] nuclei returned {len(findings)} finding(s)")
 
     parsed = build_report(open_ports, findings)
